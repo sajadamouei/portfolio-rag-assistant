@@ -1,0 +1,81 @@
+
+[
+  {
+    "id": "gen-001",
+    "question": "Which model performed best on the merged metabolomics dataset?",
+    "answerable": true,
+    "expectedFacts": [
+      "Logistic regression with L2 regularization performed best"
+    ],
+    "requiredEvidence": [
+      {
+        "sourceId": "dry-eye-classification",
+        "sections": ["Results"]
+      }
+    ]
+  },
+  {
+    "id": "gen-002",
+    "question": "What AUC did the best dry eye classification model achieve?",
+    "answerable": true,
+    "expectedFacts": [
+      "AUC of 0.8378"
+    ],
+    "requiredEvidence": [
+      {
+        "sourceId": "dry-eye-classification",
+        "sections": ["Results"]
+      }
+    ]
+  },
+  {
+    "id": "gen-003",
+    "question": "What was Sajad's personal contribution to AgoCourse?",
+    "answerable": true,
+    "expectedFacts": [
+      "Co-founder and AI Engineer",
+      "Product experience and workflow design",
+      "AI model research and evaluation",
+      "Technical leadership rather than full-stack implementation"
+    ],
+    "requiredEvidence": [
+      {
+        "sourceId": "ai-course-builder",
+        "sections": ["My contribution"]
+      }
+    ]
+  },
+  {
+    "id": "gen-004",
+    "question": "What salary does Sajad expect?",
+    "answerable": false,
+    "expectedFacts": [],
+    "requiredEvidence": []
+  },
+  {
+    "id": "gen-005",
+    "question": "What is Sajad's favorite programming language?",
+    "answerable": false,
+    "expectedFacts": [],
+    "requiredEvidence": []
+  },
+  {
+    "id": "gen-006",
+    "question": "How were the dry eye research and AgoCourse evaluated differently?",
+    "answerable": true,
+    "expectedFacts": [
+      "Dry eye research used nested stratified cross-validation",
+      "AgoCourse used pilot customer testing"
+    ],
+    "requiredEvidence": [
+      {
+        "sourceId": "dry-eye-classification",
+        "sections": ["Experimental design and validation"]
+      },
+      {
+        "sourceId": "ai-course-builder",
+        "sections": ["Validation"]
+      }
+    ]
+  }
+]

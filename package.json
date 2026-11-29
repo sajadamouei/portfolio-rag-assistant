@@ -10,6 +10,7 @@
     "ingest": "tsx scripts/ingest.ts",
     "build:vectors": "tsx scripts/build-vector-records.ts",
     "eval:retrieval": "tsx scripts/evaluate-retrieval.ts",
+    "eval:generation": "tsx scripts/evaluate-generation.ts",
     "cf-typegen": "wrangler types"
   },
   "devDependencies": {
