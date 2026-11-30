@@ -4,7 +4,7 @@ type EmbeddingResult = {
 	data?: number[][];
 };
 
-async function embedQuery(ai: Ai, text: string): Promise<number[]> {
+export async function embedQuery(ai: Ai, text: string): Promise<number[]> {
 	const result = await ai.run(EMBEDDING_MODEL, {
 		text: [text],
 	});

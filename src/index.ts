@@ -12,6 +12,7 @@
  */
 
 import { retrieveKnowledge } from "./rag/retrieve";
+import { retrieveSourceAwareKnowledge } from "./rag/source-aware";
 import {
 	generateGroundedAnswer,
 	generateTestAnswer,
@@ -33,9 +34,11 @@ export default {
 			});
 		}
 
-		if (url.pathname === "/rag-test") {
+		if (
+			pathname === "/rag-test" ||
+			(request.method === "GET" && pathname === "/rag-hybrid-test")
+		) {
 			const question = url.searchParams.get("q")?.trim();
-
 			if (!question) {
 				return Response.json(
 					{ error: "Missing q query parameter." },
@@ -43,29 +46,36 @@ export default {
 				);
 			}
 
-			const retrieval = await retrieveKnowledge(
-				env,
-				question,
-				3,
-			);
+			const { chunks, mode: retrievalMode, retrievalMs, embeddingError, searches } =
+				await retrieveSourceAwareKnowledge(env, question);
+			if (
+				embeddingError !== undefined ||
+				searches.every(({ error }) => error !== undefined)
+			) {
+				return Response.json(
+					{ error: "Hybrid retrieval failed.", retrievalMode, retrievalMs },
+					{ status: 502 },
+				);
+			}
 
-			const answer = await generateGroundedAnswer(
-				env.AI,
-				question,
-				retrieval.matches,
-			);
+			const generationStartedAt = performance.now();
+			const answer = await generateGroundedAnswer(env.AI, question, chunks);
+			const generationMs = performance.now() - generationStartedAt;
 
 			return Response.json({
 				question,
 				answer,
-				sources: retrieval.matches.map((match, index) => ({
+				sources: chunks.map((chunk, index) => ({
 					number: index + 1,
-					id: match.id,
-					score: match.score,
-					sourceId: match.metadata?.sourceId,
-					title: match.metadata?.title,
-					section: match.metadata?.section,
+					id: chunk.id,
+					score: chunk.score,
+					sourceId: chunk.metadata?.sourceId,
+					title: chunk.metadata?.title,
+					section: chunk.metadata?.section,
 				})),
+				retrievalMode,
+				retrievalMs,
+				generationMs,
 			});
 		}
 
@@ -106,6 +116,25 @@ export default {
 				query,
 				matches,
 			});
+		}
+
+		if (
+			request.method === "GET" &&
+			pathname === "/retrieve-source-aware-test"
+		) {
+			const query = url.searchParams.get("q")?.trim();
+			if (!query) {
+				return Response.json(
+					{ error: "Missing query parameter: q" },
+					{ status: 400 },
+				);
+			}
+
+			const retrieval = await retrieveSourceAwareKnowledge(env, query);
+			const failed =
+				retrieval.embeddingError !== undefined ||
+				retrieval.searches.every(({ error }) => error !== undefined);
+			return Response.json(retrieval, { status: failed ? 502 : 200 });
 		}
 
 		return Response.json({ error: "Not found" }, { status: 404 });

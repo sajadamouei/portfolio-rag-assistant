@@ -1,9 +1,10 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import { checkAnswer } from "./generation-citation-checks";
 
 const evaluationPath = path.resolve("evaluation/generation-cases.json");
-const outputPath = path.resolve("generated/generation-eval-results.json");
+const outputPath = path.resolve("generated/generation-hybrid-eval-results.json");
 const RAG_URL = "http://127.0.0.1:8787/rag-test";
 
 const nonBlankString = z.string().refine(
@@ -40,7 +41,6 @@ const ragResponseSchema = z.object({
 
 type GenerationCase = z.infer<typeof generationCaseSchema>;
 type RagResponse = z.infer<typeof ragResponseSchema>;
-type Source = z.infer<typeof sourceSchema>;
 
 async function requestAnswer(question: string) {
 	const start = performance.now();
@@ -67,52 +67,6 @@ async function requestAnswer(question: string) {
 	}
 
 	return { httpStatus, durationMs: Math.round(performance.now() - start), response, error };
-}
-
-function evidenceCoverage(
-	groups: GenerationCase["requiredEvidence"],
-	sources: Source[],
-) {
-	const missingGroups = groups.filter(({ sourceId, sections }) =>
-		!sources.some((source) =>
-			source.sourceId === sourceId &&
-			source.section !== undefined &&
-			sections.includes(source.section),
-		),
-	);
-	return {
-		coveredGroups: groups.length - missingGroups.length,
-		fullCoverage: missingGroups.length === 0,
-		missingGroups,
-	};
-}
-
-function checkAnswer(item: GenerationCase, { answer, sources }: RagResponse) {
-	const citations = Array.from(
-		answer.matchAll(/\[Source\s+(\d+)\]/gi),
-		([label, digits]) => ({ label, sourceNumber: Number(digits) }),
-	);
-	const citedNumbers = new Set(citations.map(({ sourceNumber }) => sourceNumber));
-	const returnedNumbers = new Set(sources.map(({ number }) => number));
-	const citedSources = sources.filter(({ number }) => citedNumbers.has(number));
-	const citationLabels = [...new Set(citations.map(({ label }) => label))];
-	const invalidCitationLabels = [...new Set(citations
-		.filter(({ sourceNumber }) => !returnedNumbers.has(sourceNumber))
-		.map(({ label }) => label))];
-
-	return {
-		citationLabels,
-		invalidCitationLabels,
-		allCitationNumbersValid: citationLabels.length > 0
-			? invalidCitationLabels.length === 0
-			: null,
-		unanswerableWithCitations: !item.answerable && citationLabels.length > 0,
-		evidence: item.requiredEvidence.length > 0 ? {
-			requiredGroups: item.requiredEvidence.length,
-			retrieved: evidenceCoverage(item.requiredEvidence, sources),
-			cited: evidenceCoverage(item.requiredEvidence, citedSources),
-		} : null,
-	};
 }
 
 async function evaluateCase(item: GenerationCase) {

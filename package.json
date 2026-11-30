@@ -11,14 +11,17 @@
     "build:vectors": "tsx scripts/build-vector-records.ts",
     "eval:retrieval": "tsx scripts/evaluate-retrieval.ts",
     "eval:generation": "tsx scripts/evaluate-generation.ts",
+    "exp:multiquery": "tsx scripts/experiment-multiquery.ts",
+    "exp:auto-decomposition": "tsx scripts/experiment-auto-decomposition.ts",
+    "exp:source-aware": "tsx scripts/experiment-source-aware.ts",
     "cf-typegen": "wrangler types"
   },
   "devDependencies": {
-    "@cloudflare/vitest-pool-workers": "^0.12.4",
+    "@cloudflare/vitest-plugin": "^1.10.1",
     "@types/node": "^26.1.2",
     "tsx": "^4.23.7",
     "typescript": "^5.5.2",
-    "vitest": "~3.2.0",
+    "vitest": "^4.1.0",
     "wrangler": "^4.118.0"
   },
   "dependencies": {
