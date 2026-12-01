@@ -10,6 +10,12 @@ import worker from "../src/index";
 // For now, you'll need to do something like this to get a correctly-typed
 // `Request` to pass to `worker.fetch()`.
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
+const propertyOps = "propertyops-ai-investigator";
+const vector = [0.1, 0.2];
+
+function mockEnv(run: Env["AI"]["run"], query: Env["VECTORIZE"]["query"]): Env {
+	return { AI: { run }, VECTORIZE: { query } } as Env;
+}
 
 describe("portfolio RAG assistant worker", () => {
 	it("returns Hello World! from GET /", async () => {
@@ -39,12 +45,26 @@ describe("portfolio RAG assistant worker", () => {
 		expect(response.status).toBe(404);
 		expect(await response.json()).toEqual({ error: "Not found" });
 	});
+
+	it("recognizes PropertyOps by its document title in single-query mode", async () => {
+		const title = "PropertyOps AI Investigator - Agentic HVAC Investigation Demo";
+		const run = vi.fn().mockResolvedValueOnce({ data: [vector] });
+		const query = vi.fn().mockResolvedValueOnce({ matches: [], count: 0 });
+		const request = new IncomingRequest(`https://example.com/retrieve-source-aware-test?q=${encodeURIComponent(title)}`);
+		const response = await worker.fetch(request, mockEnv(run, query), createExecutionContext());
+
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({
+			mode: "single-query",
+			detectedSources: [{ sourceId: propertyOps, title }],
+		});
+		expect(query.mock.calls).toEqual([[vector, { topK: 6, returnMetadata: "all" }]]);
+	});
 });
 
 describe.each(["/rag-test", "/rag-hybrid-test"])("GET %s", (pathname) => {
 	const course = "ai-course-builder";
 	const dryEye = "dry-eye-classification";
-	const vector = [0.1, 0.2];
 	const makeMatches = (sourceId: string) => Array.from({ length: 6 }, (_, index) => ({
 		id: `${sourceId}-${index + 1}`,
 		score: 1 - index / 10,
@@ -57,10 +77,16 @@ describe.each(["/rag-test", "/rag-hybrid-test"])("GET %s", (pathname) => {
 	}));
 	const courseMatches = makeMatches(course);
 	const dryEyeMatches = makeMatches(dryEye);
+	const propertyOpsMatches = makeMatches(propertyOps);
+	const matchesBySource = new Map([
+		[course, courseMatches],
+		[dryEye, dryEyeMatches],
+		[propertyOps, propertyOpsMatches],
+	]);
 
-	function mockEnv(run: Env["AI"]["run"], query: Env["VECTORIZE"]["query"]): Env {
-		return { AI: { run }, VECTORIZE: { query } } as Env;
-	}
+	const filteredQueryOptions = (...sourceIds: string[]) => sourceIds.map((sourceId) => ({
+		topK: 6, returnMetadata: "all", filter: { sourceId },
+	}));
 
 	it.each([
 		{
@@ -76,12 +102,28 @@ describe.each(["/rag-test", "/rag-hybrid-test"])("GET %s", (pathname) => {
 			expectedMatches: courseMatches,
 		},
 		{
+			mode: "single-query",
+			question: "How does PropertyOps investigate HVAC faults?",
+			queryOptions: [{ topK: 6, returnMetadata: "all" }],
+			expectedMatches: propertyOpsMatches,
+		},
+		{
 			mode: "source-aware",
 			question: "Compare AgoCourse and the dry eye research.",
-			queryOptions: [course, dryEye].map((sourceId) => ({
-				topK: 6, returnMetadata: "all", filter: { sourceId },
-			})),
+			queryOptions: filteredQueryOptions(course, dryEye),
 			expectedMatches: courseMatches.slice(0, 3).flatMap((match, index) => [match, dryEyeMatches[index]]),
+		},
+		{
+			mode: "source-aware",
+			question: "Compare PropertyOps AI and AgoCourse.",
+			queryOptions: filteredQueryOptions(course, propertyOps),
+			expectedMatches: courseMatches.slice(0, 3).flatMap((match, index) => [match, propertyOpsMatches[index]]),
+		},
+		{
+			mode: "source-aware",
+			question: "Compare PropertyOps Investigator and the dry eye classification project.",
+			queryOptions: filteredQueryOptions(dryEye, propertyOps),
+			expectedMatches: dryEyeMatches.slice(0, 3).flatMap((match, index) => [match, propertyOpsMatches[index]]),
 		},
 	])("returns numbered evidence in generation order for $mode ($question)", async ({ mode, question, queryOptions, expectedMatches }) => {
 		const answer = "A grounded comparison [Source 1] [Source 6].";
@@ -89,7 +131,8 @@ describe.each(["/rag-test", "/rag-hybrid-test"])("GET %s", (pathname) => {
 			.mockResolvedValueOnce({ data: [vector] })
 			.mockResolvedValueOnce({ choices: [{ message: { content: answer } }] });
 		const query = vi.fn<Env["VECTORIZE"]["query"]>(async (_values, options) => {
-			const matches = options?.filter?.sourceId === dryEye ? dryEyeMatches : courseMatches;
+			const sourceId = options?.filter?.sourceId;
+			const matches = typeof sourceId === "string" ? (matchesBySource.get(sourceId) ?? []) : expectedMatches;
 			return { matches, count: matches.length };
 		});
 		const request = new IncomingRequest(`https://example.com${pathname}?q=${encodeURIComponent(` ${question} `)}`);

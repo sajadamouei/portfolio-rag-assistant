@@ -19,6 +19,16 @@ const PROJECT_SOURCES = [
 			"dry eye machine learning study",
 		],
 	},
+	{
+		sourceId: "propertyops-ai-investigator",
+		title: "PropertyOps AI Investigator - Agentic HVAC Investigation Demo",
+		aliases: [
+			"PropertyOps",
+			"PropertyOps AI",
+			"PropertyOps AI Investigator",
+			"PropertyOps Investigator",
+		],
+	},
 ];
 
 const MAX_CHUNKS = 6;
