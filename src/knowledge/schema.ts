@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+export const MAX_VECTOR_ID_BYTES = 64;
+const utf8Encoder = new TextEncoder();
+
 /**
  * Empty URLs are allowed while content is still being prepared.
  */
@@ -77,7 +80,13 @@ export const sourceMetadataSchema = z
  * Each Markdown section will initially become one chunk.
  */
 export const knowledgeChunkSchema = z.object({
-  id: z.string().min(1),
+  id: z
+    .string()
+    .min(1)
+    .refine(
+      (id) => utf8Encoder.encode(id).byteLength <= MAX_VECTOR_ID_BYTES,
+      `Chunk ID must be at most ${MAX_VECTOR_ID_BYTES} UTF-8 bytes`,
+    ),
 
   sourceId: z.string().min(1),
   sourceType: sourceTypeSchema,

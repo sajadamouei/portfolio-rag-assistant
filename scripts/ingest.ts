@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import matter from "gray-matter";
 
 import {
+  MAX_VECTOR_ID_BYTES,
   knowledgeChunkSchema,
   sourceMetadataSchema,
   type KnowledgeChunk,
@@ -102,6 +104,32 @@ function slugify(value: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+function createChunkId(sourceId: string, heading: string): string {
+  const sectionSlug = slugify(heading);
+  const originalId = `${sourceId}--${sectionSlug}--001`;
+
+  if (Buffer.byteLength(originalId, "utf8") <= MAX_VECTOR_ID_BYTES) {
+    return originalId;
+  }
+
+  const hash = createHash("sha256").update(originalId).digest("hex").slice(0, 12);
+  const idWithoutSlug = `${sourceId}--${hash}`;
+  const remainingBytes = MAX_VECTOR_ID_BYTES - Buffer.byteLength(idWithoutSlug, "utf8");
+
+  if (remainingBytes < 0) {
+    throw new Error(
+      `Source ID ${JSON.stringify(sourceId)} is too long to preserve in a ` +
+        `${MAX_VECTOR_ID_BYTES}-byte chunk ID with a hash (section ${JSON.stringify(heading)}).`,
+    );
+  }
+
+  // The slug is ASCII, so each character takes one byte. Reserve two for "--".
+  const shortenedSlug = sectionSlug
+    .slice(0, Math.max(0, remainingBytes - 2))
+    .replace(/-$/, "");
+  return shortenedSlug ? `${sourceId}--${shortenedSlug}--${hash}` : idWithoutSlug;
+}
+
 function createLinks(metadata: SourceMetadata) {
   return {
     paper: metadata.paper_url,
@@ -131,7 +159,7 @@ async function ingestSourceFile(filePath: string): Promise<KnowledgeChunk[]> {
 
   return sections.map((section) =>
     knowledgeChunkSchema.parse({
-      id: `${metadata.id}--${slugify(section.heading)}--001`,
+      id: createChunkId(metadata.id, section.heading),
 
       sourceId: metadata.id,
       sourceType: metadata.source_type,
@@ -157,15 +185,28 @@ async function main(): Promise<void> {
   }
 
   const chunks: KnowledgeChunk[] = [];
+  const locationsById = new Map<string, string>();
 
   for (const sourceFile of sourceFiles) {
+    const relativeFile = path.relative(process.cwd(), sourceFile);
     const sourceChunks = await ingestSourceFile(sourceFile);
-    chunks.push(...sourceChunks);
 
-    console.log(
-      `Processed ${path.relative(process.cwd(), sourceFile)}: ` +
-        `${sourceChunks.length} chunk(s)`,
-    );
+    for (const chunk of sourceChunks) {
+      const location = `${relativeFile} (section ${JSON.stringify(chunk.section)})`;
+      const previousLocation = locationsById.get(chunk.id);
+
+      if (previousLocation !== undefined) {
+        throw new Error(
+          `Duplicate generated chunk ID ${JSON.stringify(chunk.id)} in ${location}. ` +
+            `It was already used in ${previousLocation}.`,
+        );
+      }
+
+      locationsById.set(chunk.id, location);
+      chunks.push(chunk);
+    }
+
+    console.log(`Processed ${relativeFile}: ${sourceChunks.length} chunk(s)`);
   }
 
   await mkdir(path.dirname(outputFile), { recursive: true });

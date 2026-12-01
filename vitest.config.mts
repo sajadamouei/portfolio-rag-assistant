@@ -1,11 +1,27 @@
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
-	plugins: [
-		cloudflareTest({
-			wrangler: { configPath: "./wrangler.jsonc" },
-			remoteBindings: false,
-		}),
-	],
+	test: {
+		projects: [
+			{
+				plugins: [
+					cloudflareTest({
+						wrangler: { configPath: "./wrangler.jsonc" },
+						remoteBindings: false,
+					}),
+				],
+				test: {
+					name: "workers",
+					exclude: [...configDefaults.exclude, "**/*.node.spec.ts"],
+				},
+			},
+			{
+				test: {
+					name: "node",
+					include: ["**/*.node.spec.ts"],
+				},
+			},
+		],
+	},
 });
