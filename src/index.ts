@@ -16,7 +16,26 @@ import { retrieveSourceAwareKnowledge } from "./rag/source-aware";
 import {
 	generateGroundedAnswer,
 	generateTestAnswer,
+	streamGroundedAnswer,
 } from "./rag/generate";
+import { createRagStream } from "./rag/stream";
+
+function summarizeSource({ id, score, metadata }: VectorizeMatch, index: number) {
+	return {
+		number: index + 1,
+		id,
+		score,
+		sourceId: metadata?.sourceId,
+		title: metadata?.title,
+		section: metadata?.section,
+	};
+}
+
+function sourceLink(value: VectorizeVectorMetadata | undefined): string | undefined {
+	if (typeof value !== "string" || !URL.canParse(value)) return;
+	const { protocol } = new URL(value);
+	if (protocol === "http:" || protocol === "https:") return value;
+}
 
 export default {
 	async fetch(request, env, ctx): Promise<Response> {
@@ -34,7 +53,9 @@ export default {
 			});
 		}
 
+		const streamRag = request.method === "GET" && pathname === "/rag-stream-test";
 		if (
+			streamRag ||
 			pathname === "/rag-test" ||
 			(request.method === "GET" && pathname === "/rag-hybrid-test")
 		) {
@@ -58,6 +79,25 @@ export default {
 				);
 			}
 
+			if (streamRag) {
+				const sources = chunks.map((chunk, index) => ({
+					...summarizeSource(chunk, index),
+					paperUrl: sourceLink(chunk.metadata?.paperUrl),
+					repositoryUrl: sourceLink(chunk.metadata?.repositoryUrl),
+					portfolioUrl: sourceLink(chunk.metadata?.portfolioUrl),
+					liveDemoUrl: sourceLink(chunk.metadata?.liveDemoUrl),
+				}));
+				const stream = createRagStream(sources, () =>
+					streamGroundedAnswer(env.AI, question, chunks),
+				);
+				return new Response(stream, {
+					headers: {
+						"Content-Type": "text/event-stream",
+						"Cache-Control": "no-cache",
+					},
+				});
+			}
+
 			const generationStartedAt = performance.now();
 			const answer = await generateGroundedAnswer(env.AI, question, chunks);
 			const generationMs = performance.now() - generationStartedAt;
@@ -65,14 +105,7 @@ export default {
 			return Response.json({
 				question,
 				answer,
-				sources: chunks.map((chunk, index) => ({
-					number: index + 1,
-					id: chunk.id,
-					score: chunk.score,
-					sourceId: chunk.metadata?.sourceId,
-					title: chunk.metadata?.title,
-					section: chunk.metadata?.section,
-				})),
+				sources: chunks.map(summarizeSource),
 				retrievalMode,
 				retrievalMs,
 				generationMs,
